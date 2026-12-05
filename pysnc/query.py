@@ -1,4 +1,14 @@
+import re
 from warnings import warn
+
+# The list UI parses sysparm_query with its own operator set, where CONTAINS is
+# only a Table API alias; links built for the UI need the canonical LIKE.
+# Anchored on a condition boundary so values containing "CONTAINS" survive.
+_CONTAINS_OPERATOR = re.compile(r'(^|\^(?:OR|NQ)?)([a-z0-9_.]+)CONTAINS')
+
+
+def to_ui_query(encoded_query: str) -> str:
+    return _CONTAINS_OPERATOR.sub(r'\1\2LIKE', encoded_query)
 
 
 class BaseCondition(object):

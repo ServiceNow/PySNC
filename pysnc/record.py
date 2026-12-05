@@ -854,7 +854,7 @@ class GlideRecord(object):
         :return: The full URL to the record query
         """
         ins = self._client.instance
-        sysparm_query = self.get_encoded_query()
+        sysparm_query = to_ui_query(self.get_encoded_query())
         url = "{}/{}_list.do".format(ins, self.__table)
         # Using `requests` as to be py2/3 agnostic and to encode the URL properly.
         return Request('GET', url, params=dict(sysparm_query=sysparm_query)).prepare().url

@@ -1,6 +1,7 @@
 from unittest import TestCase
 
 from pysnc import ServiceNowClient, exceptions
+from pysnc.query import to_ui_query
 from .constants import Constants
 
 class TestRecordQuery(TestCase):
@@ -240,3 +241,18 @@ class TestRecordQuery(TestCase):
         self.assertFalse(gr.changes())
         gr.user_name = 'new name'
         self.assertTrue(gr.changes())
+
+
+class TestToUiQuery(TestCase):
+    def test_contains_becomes_like(self):
+        self.assertEqual(
+            to_ui_query('active=true^nameCONTAINSa^ORdescriptionCONTAINSb'),
+            'active=true^nameLIKEa^ORdescriptionLIKEb',
+        )
+
+    def test_leading_condition(self):
+        self.assertEqual(to_ui_query('nameCONTAINSa'), 'nameLIKEa')
+
+    def test_value_text_is_untouched(self):
+        query = 'short_descriptionLIKEfooCONTAINSbar'
+        self.assertEqual(to_ui_query(query), query)
