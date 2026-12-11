@@ -74,6 +74,7 @@ class AsyncGlideRecord(GlideRecord):
     async def query(self, query=None):
         if not self._is_rewindable() and self._GlideRecord__current > 0:
             raise RuntimeError("Cannot re-query a non-rewindable record that has been iterated upon")
+        self._clear_results()
         await self._do_query(query)
 
     async def _do_query(self, query=None):
@@ -119,11 +120,13 @@ class AsyncGlideRecord(GlideRecord):
         """
         Get a single record, accepting two values. If one value is passed, assumed to be sys_id. If two values are
         passed in, the first value is the column name to be used. Can return multiple records.
+        Previous results are cleared, including when no matching record is found.
 
         :param value: the ``sys_id`` or the field to query
         :param value2: the field value
         :return: ``True`` or ``False`` based on success
         """
+        self._clear_results()
         if value is None:
             try:
                 response = await self._client.table_api.get(self, name)
@@ -136,7 +139,7 @@ class AsyncGlideRecord(GlideRecord):
                 return True
             return False
         else:
-            self.add_query(name, value)
+            self._start_field_lookup(name, value)
             await self._do_query()
             return await self.next()
 

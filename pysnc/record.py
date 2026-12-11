@@ -283,6 +283,7 @@ class GlideRecord(object):
         self.__is_iter: bool = False
         self.__batch_size: int = batch_size
         self.__query: Query = Query(table)
+        self.__lookup_query: Optional[Query] = None
         self.__encoded_query: Optional[str] = None
         self.__results: list = []
         self.__current: int = -1
@@ -300,10 +301,13 @@ class GlideRecord(object):
     def _clear_query(self):
         self.__query = Query(self.__table)
 
+    def _start_field_lookup(self, name, value):
+        # Keep caller-defined conditions, but scope the lookup condition to this result set.
+        self.__lookup_query = copy.deepcopy(self.__query)
+        self.__lookup_query.add_query(name, value)
+
     def _parameters(self):
-        ret = dict(
-            sysparm_query=self.__query.generate_query(encoded_query=self.__encoded_query, order_by=self.__order)
-        )
+        ret = dict(sysparm_query=self.get_encoded_query())
         if self.__field_limits and len(self.__field_limits) > 0:
             c = self.__field_limits
             if 'sys_id' not in self.__field_limits:
@@ -506,6 +510,7 @@ class GlideRecord(object):
         """
         Must be called for records to initialize data frame. Will not be able to set values otherwise.
         """
+        self._clear_results()
         self.__results = [{}]
         self.__current = 0
         self.__total = 1
@@ -560,6 +565,7 @@ class GlideRecord(object):
         if not self._is_rewindable() and self.__current > 0:
             raise RuntimeError(f"huh {self._is_rewindable} and {self.__current}")
         #    raise RuntimeError('Cannot re-query a non-rewindable record that has been iterated upon')
+        self._clear_results()
         self._do_query(query)
 
     def _do_query(self, query=None):
@@ -599,15 +605,26 @@ class GlideRecord(object):
         elif code == 401:
             raise AuthenticationException(response.json()['error'])
 
+    def _clear_results(self):
+        self.__lookup_query = None
+        self.__results = []
+        self.__current = -1
+        self.__total = None
+        self.__page = -1
+        self.__is_iter = False
+        self.__is_new_record = False
+
     def get(self, name, value=None) -> bool:
         """
         Get a single record, accepting two values. If one value is passed, assumed to be sys_id. If two values are
         passed in, the first value is the column name to be used. Can return multiple records.
+        Previous results are cleared, including when no matching record is found.
 
         :param value: the ``sys_id`` or the field to query
         :param value2: the field value
         :return: ``True`` or ``False`` based on success
         """
+        self._clear_results()
         if value is None:
             try:
                 response = self._client.table_api.get(self, name)
@@ -620,7 +637,7 @@ class GlideRecord(object):
                 return True
             return False
         else:
-            self.add_query(name, value)
+            self._start_field_lookup(name, value)
             self._do_query()
             return self.next()
 
@@ -865,7 +882,8 @@ class GlideRecord(object):
 
         :return: The encoded query, empty string if none exists
         """
-        return self.__query.generate_query(encoded_query=self.__encoded_query, order_by=self.__order)
+        query = self.__lookup_query if self.__lookup_query is not None else self.__query
+        return query.generate_query(encoded_query=self.__encoded_query, order_by=self.__order)
 
     def get_unique_name(self) -> str:
         """
