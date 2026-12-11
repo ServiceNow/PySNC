@@ -1,7 +1,10 @@
+from contextlib import ExitStack
 from unittest import IsolatedAsyncioTestCase
 
 from pysnc.asyncio import AsyncServiceNowClient
+from pysnc import ServiceNowClient
 from ..constants import Constants
+from ..utils import TempTestRecord, unique
 from pysnc.record import GlideElement
 
 
@@ -183,25 +186,42 @@ class TestAsyncRecordFields(IsolatedAsyncioTestCase):
         self.assertEqual(gr.get_element('sys_id').changes(), True)
 
     async def test_dotwalk_with_element(self):
-        gr = await self.client.GlideRecord('sys_user')
-        gr.fields = 'sys_id,active,email,department,department.name,department.dept_head,department.dept_head.email'
-        await gr.get('6816f79cc0a8016401c5a33be04be441')
-        print(gr.serialize(display_value='both'))
+        # build our own user -> department -> dept_head chain rather than relying on demo data;
+        # fixtures are created with the sync client since only the reads are under test
+        fx_client = ServiceNowClient(self.c.server, self.c.credentials)
+        self.addCleanup(fx_client.session.close)
+        head_email = f"{unique('pysnc_head')}@example.com"
+        user_email = f"{unique('pysnc_user')}@example.com"
+        dept_name = unique('pysnc_dept')
+        with ExitStack() as fixtures:
+            head = fixtures.enter_context(TempTestRecord(fx_client, 'sys_user', {
+                'user_name': unique('pysnc_head'), 'email': head_email}))
+            dept = fixtures.enter_context(TempTestRecord(fx_client, 'cmn_department', {
+                'name': dept_name, 'dept_head': head.sys_id}))
+            user = fixtures.enter_context(TempTestRecord(fx_client, 'sys_user', {
+                'user_name': unique('pysnc_user'), 'email': user_email, 'department': dept.sys_id}))
+            for fixture in (head, dept, user):
+                self.assertTrue(fixture.sys_id, 'failed to create fixture record')
 
-        self.assertEqual(gr.email, 'admin@example.com')
-        self.assertEqual(gr.department, 'a581ab703710200044e0bfc8bcbe5de8')
-        self.assertEqual(gr.department.name, 'Finance')
+            gr = await self.client.GlideRecord('sys_user')
+            gr.fields = 'sys_id,active,email,department,department.name,department.dept_head,department.dept_head.email'
+            self.assertTrue(await gr.get(user.sys_id))
+            print(gr.serialize(display_value='both'))
 
-        self.assertEqual(gr.department.dept_head, '46c5bf6ca9fe1981010713e3ac7d3384')
-        self.assertEqual(type(gr.department.dept_head), GlideElement)
-        self.assertEqual(gr.department.dept_head.get_value(), '46c5bf6ca9fe1981010713e3ac7d3384')
-        self.assertFalse(gr.department.dept_head.nil())
+            self.assertEqual(gr.email, user_email)
+            self.assertEqual(gr.department, dept.sys_id)
+            self.assertEqual(gr.department.name, dept_name)
 
-        self.assertEqual(gr.department.dept_head.email, 'natasha.ingram@example.com')
-        self.assertEqual(type(gr.department.dept_head.email), GlideElement)
+            self.assertEqual(gr.department.dept_head, head.sys_id)
+            self.assertEqual(type(gr.department.dept_head), GlideElement)
+            self.assertEqual(gr.department.dept_head.get_value(), head.sys_id)
+            self.assertFalse(gr.department.dept_head.nil())
 
-        self.assertRaisesRegex(
-            AttributeError,
-            r'.+has no attribute.+nor GlideElement.+',
-            lambda: gr.department.description
-        )
+            self.assertEqual(gr.department.dept_head.email, head_email)
+            self.assertEqual(type(gr.department.dept_head.email), GlideElement)
+
+            self.assertRaisesRegex(
+                AttributeError,
+                r'.+has no attribute.+nor GlideElement.+',
+                lambda: gr.department.description
+            )
