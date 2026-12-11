@@ -1,10 +1,10 @@
 .PHONY: test docs
 test:
-	poetry run pytest
-	poetry run mypy
+	uv run pytest
+	uv run mypy
 
 docs:
-	cd docs; poetry install && poetry run make clean html; cd -
+	cd docs; uv sync && uv run make clean html; cd -
 	@echo "\033[95m\n\nBuild successful! View the docs homepage at docs/_build/html/index.html.\n\033[0m"
 
 gh-pages:

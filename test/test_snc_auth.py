@@ -126,7 +126,7 @@ class TestAuth(TestCase):
 
     @skip("Requires keys and conf that makes automation hard")
     def test_mtls(self):
-        # e.g. PYSNC_USER_KEY=x PYSNC_USER_CERT=y poetry run pytest test/test_snc_auth.py::TestAuth::test_mtls
+        # e.g. PYSNC_USER_KEY=x PYSNC_USER_CERT=y uv run pytest test/test_snc_auth.py::TestAuth::test_mtls
         path_key = self.c.get_value('USER_KEY')
         assert path_key, 'Require user private key'
         path_cert = self.c.get_value('USER_CERT')
