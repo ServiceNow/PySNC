@@ -18,7 +18,7 @@ class TestAuth(TestCase):
         self.assertTrue(gr.get('6816f79cc0a8016401c5a33be04be441'))
 
     def test_basic_fail(self):
-        client = ServiceNowClient(self.c.server, ('admin', 'this is not a real password'))
+        client = ServiceNowClient(self.c.server, ('pysnc_bad_user', 'this is not a real password'))
         try:
             gr = client.GlideRecord('sys_user')
             gr.get('does not matter')

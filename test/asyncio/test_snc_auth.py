@@ -22,7 +22,7 @@ class TestAsyncAuth(IsolatedAsyncioTestCase):
             await client.session.aclose()
 
     async def test_basic_fail(self):
-        client = AsyncServiceNowClient(self.c.server, ('admin', 'this is not a real password'))
+        client = AsyncServiceNowClient(self.c.server, ('pysnc_bad_user', 'this is not a real password'))
         try:
             gr = await client.GlideRecord('sys_user')
             try:

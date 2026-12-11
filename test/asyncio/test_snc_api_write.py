@@ -1,8 +1,11 @@
 # tests/asyncio/test_async_api_write.py
+from contextlib import ExitStack
 from unittest import IsolatedAsyncioTestCase
 
 from pysnc.asyncio import AsyncServiceNowClient
+from pysnc import ServiceNowClient
 from ..constants import Constants
+from ..utils import TempTestRecord, unique
 
 
 class TestAsyncWrite(IsolatedAsyncioTestCase):
@@ -25,8 +28,16 @@ class TestAsyncWrite(IsolatedAsyncioTestCase):
             first_user_display = gr.get_display_value('opened_by')
 
             # We have validated inserting works, now can we update.
+            fx_client = ServiceNowClient(self.c.server, self.c.credentials)
+            self.addCleanup(fx_client.session.close)
+            # a throwaway user to reassign to, deleted when the test finishes
+            fixtures = ExitStack()
+            self.addCleanup(fixtures.close)
+            assignee_id = fixtures.enter_context(TempTestRecord(fx_client, 'sys_user', {
+                'user_name': unique('pysnc_assignee'), 'first_name': 'PySNC', 'last_name': unique('Assignee')})).sys_id
+            self.assertTrue(assignee_id, 'failed to create fixture user')
             user = await client.GlideRecord('sys_user')
-            self.assertTrue(await user.get('26fbff173b331300ad3cc9bb34efc4bd'))  # problem.admin
+            self.assertTrue(await user.get(assignee_id))
             self.assertNotEqual(user.sys_id, gr.get_value('opened_by'))
 
             # actually update
