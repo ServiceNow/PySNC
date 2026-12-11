@@ -854,18 +854,20 @@ class GlideRecord(object):
         :return: The full URL to the record query
         """
         ins = self._client.instance
-        sysparm_query = to_ui_query(self.get_encoded_query())
+        sysparm_query = self.get_encoded_query(ui=True)
         url = "{}/{}_list.do".format(ins, self.__table)
         # Using `requests` as to be py2/3 agnostic and to encode the URL properly.
         return Request('GET', url, params=dict(sysparm_query=sysparm_query)).prepare().url
 
-    def get_encoded_query(self) -> str:
+    def get_encoded_query(self, ui: bool = False) -> str:
         """
         Generate the encoded query. Does not respect limits.
 
+        :param bool ui: Default ``False``. If ``True`` operators are written the way the list UI expects them,
+            e.g. ``CONTAINS`` becomes ``LIKE``. Strings added with ``add_encoded_query`` are passed through as-is.
         :return: The encoded query, empty string if none exists
         """
-        return self.__query.generate_query(encoded_query=self.__encoded_query, order_by=self.__order)
+        return self.__query.generate_query(encoded_query=self.__encoded_query, order_by=self.__order, ui=ui)
 
     def get_unique_name(self) -> str:
         """

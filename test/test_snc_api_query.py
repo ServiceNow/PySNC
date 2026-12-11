@@ -1,7 +1,7 @@
 from unittest import TestCase
 
 from pysnc import ServiceNowClient, exceptions
-from pysnc.query import to_ui_query
+from pysnc.query import Query
 from .constants import Constants
 
 class TestRecordQuery(TestCase):
@@ -243,16 +243,25 @@ class TestRecordQuery(TestCase):
         self.assertTrue(gr.changes())
 
 
-class TestToUiQuery(TestCase):
+class TestUiOperators(TestCase):
     def test_contains_becomes_like(self):
-        self.assertEqual(
-            to_ui_query('active=true^nameCONTAINSa^ORdescriptionCONTAINSb'),
-            'active=true^nameLIKEa^ORdescriptionLIKEb',
-        )
+        q = Query()
+        q.add_query('name', 'CONTAINS', 'a').add_or_condition('description', 'CONTAINS', 'b')
+        self.assertEqual(q.generate_query(), 'nameCONTAINSa^ORdescriptionCONTAINSb')
+        self.assertEqual(q.generate_query(ui=True), 'nameLIKEa^ORdescriptionLIKEb')
 
-    def test_leading_condition(self):
-        self.assertEqual(to_ui_query('nameCONTAINSa'), 'nameLIKEa')
+    def test_does_not_contain_becomes_not_like(self):
+        q = Query()
+        q.add_query('name', 'DOES NOT CONTAIN', 'a')
+        self.assertEqual(q.generate_query(ui=True), 'nameNOT LIKEa')
 
-    def test_value_text_is_untouched(self):
-        query = 'short_descriptionLIKEfooCONTAINSbar'
-        self.assertEqual(to_ui_query(query), query)
+    def test_other_operators_and_values_untouched(self):
+        q = Query()
+        q.add_query('short_description', 'LIKE', 'fooCONTAINSbar')
+        q.add_query('active', 'true')
+        self.assertEqual(q.generate_query(ui=True), 'short_descriptionLIKEfooCONTAINSbar^active=true')
+
+    def test_join_query_translates(self):
+        q = Query('sys_user')
+        q.add_join_query('sys_user_group', join_table_field='manager').add_query('name', 'CONTAINS', 'a')
+        self.assertEqual(q.generate_query(ui=True), 'JOINsys_user.sys_id=sys_user_group.manager!nameLIKEa')

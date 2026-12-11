@@ -1,14 +1,11 @@
-import re
 from warnings import warn
 
-# The list UI parses sysparm_query with its own operator set, where CONTAINS is
-# only a Table API alias; links built for the UI need the canonical LIKE.
-# Anchored on a condition boundary so values containing "CONTAINS" survive.
-_CONTAINS_OPERATOR = re.compile(r'(^|\^(?:OR|NQ)?)([a-z0-9_.]+)CONTAINS')
-
-
-def to_ui_query(encoded_query: str) -> str:
-    return _CONTAINS_OPERATOR.sub(r'\1\2LIKE', encoded_query)
+# The Table API accepts these operator spellings, but the list UI only parses
+# the canonical encoded-query form, so links built for the UI must translate.
+_UI_OPERATOR_ALIASES = {
+    'CONTAINS': 'LIKE',
+    'DOES NOT CONTAIN': 'NOT LIKE',
+}
 
 
 class BaseCondition(object):
@@ -19,7 +16,12 @@ class BaseCondition(object):
         self._operator = op
         self._value = true_value
 
-    def generate(self) -> str:
+    def _render_operator(self, ui: bool) -> str:
+        if ui:
+            return _UI_OPERATOR_ALIASES.get(self._operator.upper(), self._operator)
+        return self._operator
+
+    def generate(self, ui: bool = False) -> str:
         raise Exception("Condition not implemented")
 
 
@@ -28,8 +30,8 @@ class OrCondition(BaseCondition):
     def __init__(self, name, operator, value=None):
         super(self.__class__, self).__init__(name, operator, value)
 
-    def generate(self) -> str:
-        return "OR{}{}{}".format(self._name, self._operator, self._value)
+    def generate(self, ui: bool = False) -> str:
+        return "OR{}{}{}".format(self._name, self._render_operator(ui), self._value)
 
 
 class QueryCondition(BaseCondition):
@@ -43,10 +45,10 @@ class QueryCondition(BaseCondition):
         self.__sub_query.append(sub_query)
         return sub_query
 
-    def generate(self) -> str:
-        query = "{}{}{}".format(self._name, self._operator, self._value)
+    def generate(self, ui: bool = False) -> str:
+        query = "{}{}{}".format(self._name, self._render_operator(ui), self._value)
         for sub_query in self.__sub_query:
-            query = '^'.join((query, sub_query.generate()))
+            query = '^'.join((query, sub_query.generate(ui)))
         return query
 
 
@@ -85,13 +87,13 @@ class Query(object):
     def add_not_null_query(self, field) -> QueryCondition:
         return self.add_query(field, '', 'ISNOTEMPTY')
 
-    def generate_query(self, encoded_query=None, order_by=None) -> str:
-        query = '^'.join([c.generate() for c in self.__conditions])
+    def generate_query(self, encoded_query=None, order_by=None, ui: bool = False) -> str:
+        query = '^'.join([c.generate(ui) for c in self.__conditions])
         # Then sub queries
         for sub_query in self.__sub_query:
             if query == '':
-                return sub_query.generate_query()
-            query = '^'.join((query, sub_query.generate_query()))
+                return sub_query.generate_query(ui=ui)
+            query = '^'.join((query, sub_query.generate_query(ui=ui)))
         if encoded_query:
             query = '^'.join(filter(None, (query, encoded_query)))
         if order_by:
@@ -109,8 +111,8 @@ class JoinQuery(Query):
         self._primary_field = primary_field
         self._join_table_field = join_table_field
 
-    def generate_query(self, encoded_query=None, order_by=None) -> str:
-        query = super(self.__class__, self).generate_query(encoded_query, order_by)
+    def generate_query(self, encoded_query=None, order_by=None, ui: bool = False) -> str:
+        query = super(self.__class__, self).generate_query(encoded_query, order_by, ui)
         primary = self._primary_field if self._primary_field else "sys_id"
         secondary = self._join_table_field if self._join_table_field else "sys_id"
         res = "JOIN{table}.{primary}={j_table}.{secondary}".format(
@@ -133,8 +135,8 @@ class RLQuery(Query):
         self.operator_condition = operator_condition
         self.stop_at_relationship = stop_at_relationship
 
-    def generate_query(self, encoded_query=None, order_by=None) -> str:
-        query = super(self.__class__, self).generate_query(encoded_query, order_by)
+    def generate_query(self, encoded_query=None, order_by=None, ui: bool = False) -> str:
+        query = super(self.__class__, self).generate_query(encoded_query, order_by, ui)
         identifier = "{}.{}".format(self._related_table, self._related_field)
         stop_condition = ",m2m" if self.stop_at_relationship else ""
         query = "^{}".format(query) if query else ""
