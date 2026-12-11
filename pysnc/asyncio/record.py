@@ -74,6 +74,7 @@ class AsyncGlideRecord(GlideRecord):
     async def query(self, query=None):
         if not self._is_rewindable() and self._GlideRecord__current > 0:
             raise RuntimeError("Cannot re-query a non-rewindable record that has been iterated upon")
+        self._clear_results()
         await self._do_query(query)
 
     async def _do_query(self, query=None):
@@ -138,7 +139,7 @@ class AsyncGlideRecord(GlideRecord):
                 return True
             return False
         else:
-            self.add_query(name, value)
+            self._start_field_lookup(name, value)
             await self._do_query()
             return await self.next()
 

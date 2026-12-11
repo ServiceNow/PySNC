@@ -84,3 +84,74 @@ def test_successful_lookup_after_missing_record(record):
     assert get("new") is True
     assert gr.get_value("sys_id") == "new"
     assert len(gr) == 1
+
+
+def _call(operation, *args):
+    result = operation(*args)
+    return asyncio.run(result) if asyncio.iscoroutine(result) else result
+
+
+def _page(*identifiers, total=None):
+    return Mock(status_code=200, headers={"X-Total-Count": str(len(identifiers) if total is None else total)},
+                json=Mock(return_value={"result": [{"sys_id": value} for value in identifiers]}))
+
+
+def test_field_lookup_uses_its_condition_on_every_page_without_leaking_it(record):
+    gr, api, get = record
+    gr.batch_size = 1
+    gr.add_query("active", "true")
+    seen = []
+    pages = iter([_page("a1", total=2), _page("a2", total=2), _page("b1"), _page("normal")])
+
+    def list_records(current):
+        params = current._parameters()
+        seen.append((params["sysparm_query"], params["sysparm_offset"]))
+        return next(pages)
+
+    api.list.side_effect = list_records
+    assert get("number", "A")
+    assert _call(gr.next)
+    assert gr.get_value("sys_id") == "a2"
+    assert get("number", "B")
+    assert gr.get_value("sys_id") == "b1"
+    _call(gr.query)
+    assert _call(gr.next)
+    assert gr.get_value("sys_id") == "normal"
+    assert seen == [
+        ("active=true^number=A^ORDERBYsys_id", 0),
+        ("active=true^number=A^ORDERBYsys_id", 1),
+        ("active=true^number=B^ORDERBYsys_id", 0),
+        ("active=true^ORDERBYsys_id", 0),
+    ]
+
+
+def test_repeated_query_replaces_results_and_starts_from_first_page(record):
+    gr, api, _ = record
+    api.list.side_effect = [_page("a", total=2), _page("b", total=2), _page()]
+    gr.batch_size = 1
+    first_offsets = []
+    responses = iter(api.list.side_effect)
+
+    def list_records(current):
+        first_offsets.append(current._parameters()["sysparm_offset"])
+        return next(responses)
+
+    api.list.side_effect = list_records
+    _call(gr.query)
+    assert _call(gr.next)
+    assert _call(gr.next)
+    _call(gr.query)
+    assert not _call(gr.next)
+    assert len(gr) == 0
+    assert first_offsets == [0, 1, 0]
+
+
+def test_initialize_discards_lookup_result_and_pagination(record):
+    gr, api, get = record
+    api.list.return_value = _page("old", total=5)
+    assert get("number", "old")
+    gr.initialize()
+    assert gr.is_new_record()
+    assert len(gr) == 1
+    assert not _call(gr.next)
+    assert "number=old" not in gr.get_encoded_query()
