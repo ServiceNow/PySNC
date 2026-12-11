@@ -22,74 +22,49 @@ jobs:
     steps:
     - name: check out repository
       uses: actions/checkout@v5
-    - name: set up python ${{ matrix.python-version }}
-      uses: actions/setup-python@v6
+    - name: set up uv with python ${{ matrix.python-version }}
+      uses: astral-sh/setup-uv@v6
       with:
         python-version: ${{ matrix.python-version }}
-    - name: setup poetry
-      uses: snok/install-poetry@v1
-      with:
-        version: 2.1.3
-        virtualenvs-create: true
-        virtualenvs-in-project: true
-    - name: cache deps
-      id: cache-deps
-      uses: actions/cache@v4
-      with:
-        path: .venv
-        key: pydeps-${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('**/poetry.lock') }}
-    - name: install dependencies
-      if: steps.cache-deps.outputs.cache-hit != 'true'
-      run: poetry install --no-interaction --no-root --with dev,docs --extras "asyncio"
+        enable-cache: true
     - name: install project
-      run: poetry install --no-interaction --with dev,docs --extras "asyncio"
+      run: uv sync --locked --extra asyncio
     - name: run tests
       run: |
-        poetry run pytest
+        uv run pytest
     - name: build docs
       working-directory: ./docs
-      run: poetry run make clean html
+      run: uv run make clean html
     - name: run extra sanity checks
       run: |
-        poetry run mypy
-        poetry run cyclonedx-py poetry -o bom.json --mc-type library --all-extras
+        uv run mypy
+        uv export --locked --format cyclonedx1.5 --no-default-groups --all-extras -o bom.json
   prerelease:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     needs: install-test
     steps:
       - uses: actions/checkout@v5
-      - name: Setup Python
-        uses: actions/setup-python@v6
+      - name: set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
-      - name: cache poetry install
-        uses: actions/cache@v4
-        with:
-          path: ~/.local
-          key: poetry-2.1.3-0
-      - name: setup poetry
-        uses: snok/install-poetry@v1
-        with:
-          version: 2.1.3
-          virtualenvs-create: true
-          virtualenvs-in-project: true
-      - name: cache deps
-        id: cache-deps
-        uses: actions/cache@v4
-        with:
-          path: .venv
-          key: pydeps-${{ hashFiles('**/poetry.lock') }}
+          enable-cache: true
       - name: prerelease
         env:
-          PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
         run: |
-          poetry config pypi-token.pypi $PYPI_TOKEN
-          poetry version prerelease
-          poetry publish --build
+          # same as `poetry version prerelease`: 1.2.1 -> 1.2.2a0, 1.2.2a0 -> 1.2.2a1
+          if [[ "$(uv version --short)" =~ a[0-9]+$ ]]; then
+            uv version --bump alpha
+          else
+            uv version --bump patch --bump alpha=0
+          fi
+          uv build
+          uv publish
       - name: update version
         uses: stefanzweifel/git-auto-commit-action@v4
         with:
           commit_message: Automatic version bump
-          file_pattern: pyproject.toml
+          file_pattern: pyproject.toml uv.lock
 

@@ -9,49 +9,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Setup Python
-        uses: actions/setup-python@v6
+      - name: set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
-      - name: cache poetry install
-        uses: actions/cache@v4
-        with:
-          path: ~/.local
-          key: poetry-2.1.3-0
-      - name: setup poetry
-        uses: snok/install-poetry@v1
-        with:
-          version: 2.1.3
-          virtualenvs-create: true
-          virtualenvs-in-project: true
-      - name: cache deps
-        id: cache-deps
-        uses: actions/cache@v4
-        with:
-          path: .venv
-          key: pydeps-${{ hashFiles('**/poetry.lock') }}
+          enable-cache: true
       - name: build and publish pypi
         env:
-          PYPI_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
         run: |
-          poetry config pypi-token.pypi $PYPI_TOKEN
-          poetry version ${{ github.ref_name }}
-          poetry publish --build
-          poetry install --no-interaction --no-root --with dev,docs --extras "asyncio"
-          poetry run cyclonedx-py poetry -o bom.json --mc-type library --all-extras
+          uv version ${{ github.ref_name }}
+          uv build
+          uv publish
+          uv export --locked --format cyclonedx1.5 --no-default-groups --all-extras -o bom.json
       - name: update version
         uses: stefanzweifel/git-auto-commit-action@v4
         with:
           commit_message: Automatic version bump
           branch: main
-          file_pattern: pyproject.toml
+          file_pattern: pyproject.toml uv.lock
       - name: build docs
         run: |
           mkdir gh-pages
           touch gh-pages/.nojekyll
           cd docs
-          poetry install --no-interaction --with dev,docs --extras "asyncio"
-          poetry run make clean html
+          uv sync --locked --extra asyncio
+          uv run make clean html
           cp -r _build/html/* ../gh-pages/
       - name: publish docs
         uses: JamesIves/github-pages-deploy-action@4.1.4
