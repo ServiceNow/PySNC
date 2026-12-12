@@ -57,7 +57,7 @@ class TestAsyncAuditScoped(IsolatedAsyncioTestCase):
             gr.add_query("name", "CONTAINS", "a")
             link = gr.get_link_list()
             self.assertTrue(
-                link.endswith('sys_user_list.do?sysparm_query=active%3Dtrue%5EnameCONTAINSa%5EORDERBYsys_id')
+                link.endswith('sys_user_list.do?sysparm_query=active%3Dtrue%5EnameLIKEa%5EORDERBYsys_id')
             )
         finally:
             await client.session.aclose()
