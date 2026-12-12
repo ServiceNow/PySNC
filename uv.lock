@@ -747,7 +747,7 @@ wheels = [
 
 [[package]]
 name = "pysnc"
-version = "1.2.2a0"
+version = "1.2.2a1"
 source = { editable = "." }
 default-groups = ["dev", "docs"]
 dependencies = [
