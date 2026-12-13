@@ -84,6 +84,7 @@ class AsyncGlideRecord(GlideRecord):
         try:
             short_len = len("&".join([f"{x}={y}" for (x, y) in self._parameters().items()]))
             if short_len > 10000:  # just the approx limit, but a few thousand below (i hope/think)
+                response = None
 
                 def on_resp(r):
                     nonlocal response
@@ -91,6 +92,10 @@ class AsyncGlideRecord(GlideRecord):
 
                 self._client.batch_api.list(self, on_resp)
                 await self._client.batch_api.execute()
+                if response is None:
+                    raise RequestException("Batched query was not serviced by the instance")
+                # batched sub-responses do not go through _send, so check their status here
+                self._client.batch_api._validate_response(response)
             else:
                 response = await self._client.table_api.list(self)
         finally:
