@@ -374,6 +374,7 @@ class BatchAPI(API):
             self.__hooks = {}
             self.__requests = []
             self.__stored_requests = {}
+            return
         bid = self._next_id()
         body = {
             'batch_request_id': bid,
