@@ -18,7 +18,7 @@ class TestAuth(TestCase):
         self.assertTrue(gr.get('6816f79cc0a8016401c5a33be04be441'))
 
     def test_basic_fail(self):
-        client = ServiceNowClient(self.c.server, ('admin', 'this is not a real password'))
+        client = ServiceNowClient(self.c.server, ('pysnc_bad_user', 'this is not a real password'))
         try:
             gr = client.GlideRecord('sys_user')
             gr.get('does not matter')
@@ -126,7 +126,7 @@ class TestAuth(TestCase):
 
     @skip("Requires keys and conf that makes automation hard")
     def test_mtls(self):
-        # e.g. PYSNC_USER_KEY=x PYSNC_USER_CERT=y poetry run pytest test/test_snc_auth.py::TestAuth::test_mtls
+        # e.g. PYSNC_USER_KEY=x PYSNC_USER_CERT=y uv run pytest test/test_snc_auth.py::TestAuth::test_mtls
         path_key = self.c.get_value('USER_KEY')
         assert path_key, 'Require user private key'
         path_cert = self.c.get_value('USER_CERT')

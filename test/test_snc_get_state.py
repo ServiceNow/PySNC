@@ -155,3 +155,17 @@ def test_initialize_discards_lookup_result_and_pagination(record):
     assert len(gr) == 1
     assert not _call(gr.next)
     assert "number=old" not in gr.get_encoded_query()
+
+
+def test_field_lookup_preserves_ui_operator_translation(record):
+    gr, api, get = record
+    gr.add_query("short_description", "CONTAINS", "sample")
+    api.list.return_value = _page("matching")
+
+    assert get("number", "A")
+    api_query = gr.get_encoded_query()
+    assert "short_descriptionCONTAINSsample" in api_query
+    assert "number=A" in api_query
+    ui_query = gr.get_encoded_query(ui=True)
+    assert "short_descriptionLIKEsample" in ui_query
+    assert "number=A" in ui_query

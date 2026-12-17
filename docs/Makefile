@@ -3,7 +3,7 @@
 
 # You can set these variables from the command line.
 SPHINXOPTS    =
-SPHINXBUILD   = poetry run python -msphinx
+SPHINXBUILD   = uv run python -msphinx
 SPHINXPROJ    = pysnc
 SOURCEDIR     = .
 BUILDDIR      = _build

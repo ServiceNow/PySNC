@@ -1,7 +1,9 @@
+from contextlib import ExitStack
 from unittest import TestCase
 
 from pysnc import ServiceNowClient
 from .constants import Constants
+from .utils import TempTestRecord, unique
 
 
 class TestWrite(TestCase):
@@ -24,8 +26,14 @@ class TestWrite(TestCase):
 
         # We have validated inserting works, now can we update.
         # find us a user to change the opened_by field that isn't us
+        # a throwaway user to reassign to, deleted when the test finishes
+        fixtures = ExitStack()
+        self.addCleanup(fixtures.close)
+        assignee_id = fixtures.enter_context(TempTestRecord(client, 'sys_user', {
+            'user_name': unique('pysnc_assignee'), 'first_name': 'PySNC', 'last_name': unique('Assignee')})).sys_id
+        self.assertTrue(assignee_id, 'failed to create fixture user')
         user = client.GlideRecord('sys_user')
-        self.assertTrue(user.get('26fbff173b331300ad3cc9bb34efc4bd')) # problem.admin
+        self.assertTrue(user.get(assignee_id))
         self.assertNotEqual(user.sys_id, gr.get_value('opened_by'), 'what this shouldnt happen')
         #print(f"new user id is {user.sys_id}")
 

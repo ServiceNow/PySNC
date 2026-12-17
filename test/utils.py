@@ -1,3 +1,11 @@
+import uuid
+
+
+def unique(prefix):
+    """A per-run unique value so fixtures never collide with existing records."""
+    return f"{prefix}_{uuid.uuid4().hex[:8]}"
+
+
 class TempTestRecord:
     def __init__(self, client, table, default_data=None):
         self.__gr = client.GlideRecord(table)

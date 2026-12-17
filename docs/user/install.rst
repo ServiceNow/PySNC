@@ -9,12 +9,11 @@ As such: ::
 
 Or you can build and install it yourself ::
 
-    $ poetry install
+    $ uv sync
     ...
-    $ poetry build
-    Building pysnc (1.0.7)
-      - Building sdist
-      - Built pysnc-1.0.7.tar.gz
-      - Building wheel
-      - Built pysnc-1.0.7-py3-none-any.wh
-    $ pip install pysnc-1.0.7-py3-none-any.wh
+    $ uv build
+    Building source distribution (uv build backend)...
+    Building wheel from source distribution (uv build backend)...
+    Successfully built dist/pysnc-1.2.1.tar.gz
+    Successfully built dist/pysnc-1.2.1-py3-none-any.whl
+    $ pip install dist/pysnc-1.2.1-py3-none-any.whl
